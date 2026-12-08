@@ -4,7 +4,7 @@ A small full-stack document editor built for the Ajaia AI-Native Full Stack Deve
 create / rename / edit rich-text documents, import files, share with other users (view or edit),
 and persist everything.
 
-**Live demo:** see [SUBMISSION.md](SUBMISSION.md) · **Stack:** Next.js 14 (App Router) · TypeScript · TipTap · Prisma · SQLite/libSQL · NextAuth
+**Live demo:** https://docflow-kohl.vercel.app (accounts in [SUBMISSION.md](SUBMISSION.md)) · **Stack:** Next.js 14 (App Router) · TypeScript · TipTap · Prisma · SQLite/libSQL · NextAuth
 
 | Doc | What it covers |
 |---|---|

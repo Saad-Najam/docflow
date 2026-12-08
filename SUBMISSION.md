@@ -14,12 +14,12 @@
 | Automated tests | [`__tests__/`](__tests__) — 4 files, 44 tests (`npm test`) | ✅ |
 | Screenshots | [`docs/screenshots/`](docs/screenshots) | ✅ |
 | This manifest | SUBMISSION.md | ✅ |
-| Live product URL | see below | ⏳ pending — fill in after deploying (steps in README → *Deploy*) |
+| Live product URL | see below | ✅ https://docflow-kohl.vercel.app |
 | Walkthrough video URL | `WALKTHROUGH.txt` + below | ⏳ pending — record and paste link |
 
 ## Live deployment
 
-**URL:** _TODO — paste Vercel URL_
+**URL:** https://docflow-kohl.vercel.app
 
 Deployed on Vercel with a hosted Turso (libSQL) database so data persists. If the URL is unavailable, the app runs locally in four commands (README → *Run locally*).
 
