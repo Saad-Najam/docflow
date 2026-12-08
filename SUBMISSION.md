@@ -15,13 +15,17 @@
 | Screenshots | [`docs/screenshots/`](docs/screenshots) | ✅ |
 | This manifest | SUBMISSION.md | ✅ |
 | Live product URL | see below | ✅ https://docflow-kohl.vercel.app |
-| Walkthrough video URL | `WALKTHROUGH.txt` + below | ⏳ pending — record and paste link |
+| Walkthrough video URL | `WALKTHROUGH.txt` + below | ✅ https://youtu.be/vE81Bxeoa6I |
 
 ## Live deployment
 
 **URL:** https://docflow-kohl.vercel.app
 
 Deployed on Vercel with a hosted Turso (libSQL) database so data persists. If the URL is unavailable, the app runs locally in four commands (README → *Run locally*).
+
+## Walkthrough video
+
+https://youtu.be/vE81Bxeoa6I (~4 min)
 
 ## Test accounts (password for all: `ajaia123`)
 
@@ -48,7 +52,6 @@ Suggested 2-minute review path: sign in as Alice → open the roadmap, bold/unde
 | Real-time co-editing / presence | not built | optional stretch; saves are whole-document last-write-wins if two people edit simultaneously |
 | User registration, password reset | not built | seeded accounts are enough to demonstrate sharing |
 | Export (PDF/Markdown), comments, version history | not built | optional stretch |
-| Hosted deployment + walkthrough video | **pending** (links above) | require the candidate's own accounts / recording |
 
 ## Next 2–4 hours
 
