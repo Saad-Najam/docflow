@@ -15,7 +15,7 @@ interface Document {
   ownerId: string
   permission: string
   owner: { id: string; name: string; email: string }
-  shares: Array<{ id: string; permission: string; user: { id: string; name: string; email: true } }>
+  shares: Array<{ id: string; permission: string; user: { id: string; name: string; email: string } }>
   updatedAt: string
 }
 
@@ -45,6 +45,7 @@ export default function DocumentPage() {
     if (status === 'authenticated') {
       fetchDocument()
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, docId])
 
   const fetchDocument = async () => {
@@ -65,33 +66,61 @@ export default function DocumentPage() {
     }
   }
 
-  const saveContent = useCallback(
-    async (content: string) => {
-      if (!document) return
-      if (document.permission === 'view') return
+  const pendingContentRef = useRef<string | null>(null)
 
-      setSaveStatus('saving')
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
-
-      saveTimeoutRef.current = setTimeout(async () => {
-        try {
-          const res = await fetch(`/api/documents/${docId}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ content }),
-          })
-          if (res.ok) {
+  const sendContent = useCallback(
+    async (content: string, keepalive = false) => {
+      try {
+        const res = await fetch(`/api/documents/${docId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content }),
+          keepalive,
+        })
+        if (res.ok) {
+          // Only mark saved if nothing newer was typed while the request was in flight.
+          if (pendingContentRef.current === content) {
+            pendingContentRef.current = null
             setSaveStatus('saved')
-          } else {
-            setSaveStatus('unsaved')
           }
-        } catch {
+        } else {
+          const data = await res.json().catch(() => ({}))
+          toast.error(data.error || 'Could not save changes')
           setSaveStatus('unsaved')
         }
-      }, 1500)
+      } catch {
+        setSaveStatus('unsaved')
+      }
     },
-    [document, docId]
+    [docId]
   )
+
+  const saveContent = useCallback(
+    (content: string) => {
+      if (!document || document.permission === 'view') return
+      pendingContentRef.current = content
+      setSaveStatus('saving')
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
+      saveTimeoutRef.current = setTimeout(() => sendContent(content), 1500)
+    },
+    [document, sendContent]
+  )
+
+  // Don't lose the last edits if the user closes the tab or navigates away
+  // inside the debounce window.
+  useEffect(() => {
+    const flush = () => {
+      if (pendingContentRef.current !== null) {
+        if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
+        void sendContent(pendingContentRef.current, true)
+      }
+    }
+    window.addEventListener('beforeunload', flush)
+    return () => {
+      window.removeEventListener('beforeunload', flush)
+      flush()
+    }
+  }, [sendContent])
 
   const saveTitle = async () => {
     if (!document || titleDraft === document.title) {
@@ -113,6 +142,10 @@ export default function DocumentPage() {
       if (res.ok) {
         setDocument((prev) => prev ? { ...prev, title: titleDraft.trim() } : null)
         toast.success('Title updated')
+      } else {
+        const data = await res.json().catch(() => ({}))
+        toast.error(data.error || 'Failed to update title')
+        setTitleDraft(document.title)
       }
     } catch {
       toast.error('Failed to update title')
@@ -122,11 +155,6 @@ export default function DocumentPage() {
 
   const canEdit = document?.permission !== 'view'
   const isOwner = document?.ownerId === session?.user?.id
-
-  const formatSaveTime = (dateStr: string) => {
-    const date = new Date(dateStr)
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  }
 
   if (status === 'loading' || loading) {
     return (

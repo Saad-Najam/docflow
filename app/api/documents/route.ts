@@ -1,78 +1,53 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { EMPTY_DOC, errorResponse, getSessionUserId, userSelect } from '@/lib/api'
+import { validateContent, validateTitle } from '@/lib/validation'
 
-// GET /api/documents - list user's documents + shared with them
-export async function GET(req: NextRequest) {
-  const session = await getServerSession(authOptions)
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+const include = {
+  owner: { select: userSelect },
+  shares: { include: { user: { select: userSelect } } },
+}
 
-  const userId = session.user.id
+// GET /api/documents - documents the user owns + documents shared with them
+export async function GET() {
+  const userId = await getSessionUserId()
+  if (!userId) return errorResponse('Unauthorized', 401)
 
-  const [ownedDocuments, sharedDocuments] = await Promise.all([
+  const [owned, shared] = await Promise.all([
     prisma.document.findMany({
       where: { ownerId: userId },
-      include: {
-        owner: { select: { id: true, name: true, email: true } },
-        shares: {
-          include: {
-            user: { select: { id: true, name: true, email: true } },
-          },
-        },
-      },
+      include,
       orderBy: { updatedAt: 'desc' },
     }),
     prisma.documentShare.findMany({
       where: { userId },
-      include: {
-        document: {
-          include: {
-            owner: { select: { id: true, name: true, email: true } },
-            shares: {
-              include: {
-                user: { select: { id: true, name: true, email: true } },
-              },
-            },
-          },
-        },
-      },
+      include: { document: { include } },
       orderBy: { createdAt: 'desc' },
     }),
   ])
 
   return NextResponse.json({
-    owned: ownedDocuments,
-    shared: sharedDocuments.map((s) => ({
-      ...s.document,
-      permission: s.permission,
-    })),
+    owned,
+    shared: shared.map((s) => ({ ...s.document, permission: s.permission })),
   })
 }
 
-// POST /api/documents - create new document
+// POST /api/documents - create a new document
 export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions)
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const userId = await getSessionUserId()
+  if (!userId) return errorResponse('Unauthorized', 401)
 
   const body = await req.json().catch(() => ({}))
-  const { title = 'Untitled Document', content = '{}' } = body
+
+  const title = validateTitle(body.title ?? 'Untitled Document')
+  if (!title.ok) return errorResponse(title.error, 400)
+
+  const content = validateContent(body.content ?? EMPTY_DOC)
+  if (!content.ok) return errorResponse(content.error, 400)
 
   const document = await prisma.document.create({
-    data: {
-      title,
-      content,
-      ownerId: session.user.id,
-    },
-    include: {
-      owner: { select: { id: true, name: true, email: true } },
-      shares: true,
-    },
+    data: { title: title.value, content: content.value, ownerId: userId },
+    include,
   })
-
   return NextResponse.json(document, { status: 201 })
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { normalizeEmail, validateSharePermission } from '@/lib/validation'
 
 // GET /api/documents/[id]/share - list shares for a document
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
@@ -44,18 +45,16 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   }
 
   const body = await req.json().catch(() => ({}))
-  const { email, permission = 'view' } = body
 
-  if (!email) {
-    return NextResponse.json({ error: 'Email is required' }, { status: 400 })
-  }
+  const email = normalizeEmail(body.email)
+  if (!email.ok) return NextResponse.json({ error: email.error }, { status: 400 })
 
-  if (!['view', 'edit'].includes(permission)) {
-    return NextResponse.json({ error: 'Invalid permission. Use "view" or "edit"' }, { status: 400 })
-  }
+  const perm = validateSharePermission(body.permission ?? 'view')
+  if (!perm.ok) return NextResponse.json({ error: perm.error }, { status: 400 })
+  const permission = perm.value
 
   const targetUser = await prisma.user.findUnique({
-    where: { email },
+    where: { email: email.value },
     select: { id: true, name: true, email: true },
   })
 

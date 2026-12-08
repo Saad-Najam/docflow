@@ -1,13 +1,9 @@
 'use client'
 
 import { useEditor, EditorContent } from '@tiptap/react'
-import StarterKit from '@tiptap/starter-kit'
-import Underline from '@tiptap/extension-underline'
-import TextAlign from '@tiptap/extension-text-align'
 import Placeholder from '@tiptap/extension-placeholder'
-import TextStyle from '@tiptap/extension-text-style'
-import Color from '@tiptap/extension-color'
-import { useEffect, useCallback } from 'react'
+import { baseExtensions } from '@/lib/editorExtensions'
+import { useEffect } from 'react'
 import { EditorToolbar } from './EditorToolbar'
 
 interface TipTapEditorProps {
@@ -28,21 +24,11 @@ export function TipTapEditor({ content, editable, onUpdate, onStatusChange }: Ti
   }
 
   const editor = useEditor({
+    immediatelyRender: false, // avoid SSR hydration mismatch in Next.js
+    shouldRerenderOnTransaction: true, // keep toolbar active-states in sync
     extensions: [
-      StarterKit.configure({
-        heading: {
-          levels: [1, 2, 3],
-        },
-      }),
-      Underline,
-      TextAlign.configure({
-        types: ['heading', 'paragraph'],
-      }),
-      Placeholder.configure({
-        placeholder: 'Start typing your document...',
-      }),
-      TextStyle,
-      Color,
+      ...baseExtensions,
+      Placeholder.configure({ placeholder: 'Start typing your document...' }),
     ],
     content: parseContent(content),
     editable,

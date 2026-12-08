@@ -1,13 +1,10 @@
+import 'dotenv/config'
 import { PrismaClient } from '@prisma/client'
-import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
+import { PrismaLibSql } from '@prisma/adapter-libsql'
 import bcrypt from 'bcryptjs'
-import path from 'path'
 
-const url = process.env.DATABASE_URL ?? 'file:./dev.db'
-const adapter = new PrismaBetterSqlite3({ url })
-const prisma = new PrismaClient({ adapter })
-
-async function main() {
+/** Wipes and re-creates the demo users, documents and shares. */
+export async function seedDatabase(prisma: PrismaClient) {
   console.log('🌱 Seeding database...')
 
   // Clear existing data
@@ -202,11 +199,18 @@ async function main() {
   console.log('  carol@ajaia.com / ajaia123')
 }
 
-main()
-  .catch((e) => {
-    console.error(e)
-    process.exit(1)
+// Run directly: `npm run db:seed`
+if (require.main === module) {
+  const prisma = new PrismaClient({
+    adapter: new PrismaLibSql({
+      url: process.env.DATABASE_URL ?? 'file:./dev.db',
+      authToken: process.env.DATABASE_AUTH_TOKEN || undefined,
+    }),
   })
-  .finally(async () => {
-    await prisma.$disconnect()
-  })
+  seedDatabase(prisma)
+    .catch((e) => {
+      console.error(e)
+      process.exit(1)
+    })
+    .finally(() => prisma.$disconnect())
+}

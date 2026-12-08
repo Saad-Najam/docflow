@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState } from 'react'
 import toast from 'react-hot-toast'
 
 interface ShareModalProps {
@@ -9,10 +9,10 @@ interface ShareModalProps {
   shares: Array<{
     id: string
     permission: string
-    user: { id: string; name: string; email: any }
+    user: { id: string; name: string; email: string }
   }>
   onClose: () => void
-  onUpdate: (shares: any[]) => void
+  onUpdate: (shares: ShareModalProps['shares']) => void
 }
 
 export function ShareModal({ documentId, documentTitle, shares, onClose, onUpdate }: ShareModalProps) {

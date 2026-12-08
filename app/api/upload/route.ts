@@ -1,115 +1,57 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { writeFile, mkdir } from 'fs/promises'
-import path from 'path'
+import { errorResponse, getSessionUserId, userSelect } from '@/lib/api'
+import { validateTitle, validateUpload } from '@/lib/validation'
+import { markdownToDoc, textToDoc } from '@/lib/import'
+import { docxToDoc } from '@/lib/importDocx'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-// POST /api/upload - upload a file and create a document from it
+// POST /api/upload - import a .txt / .md / .docx file as a new editable document
 export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions)
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const userId = await getSessionUserId()
+  if (!userId) return errorResponse('Unauthorized', 401)
 
-  const formData = await req.formData()
-  const file = formData.get('file') as File | null
-
-  if (!file) {
-    return NextResponse.json({ error: 'No file provided' }, { status: 400 })
-  }
-
-  const allowedTypes = [
-    'text/plain',
-    'text/markdown',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  ]
-  const allowedExtensions = ['.txt', '.md', '.docx']
-  const ext = path.extname(file.name).toLowerCase()
-
-  if (!allowedExtensions.includes(ext)) {
-    return NextResponse.json(
-      {
-        error: `Unsupported file type. Supported formats: ${allowedExtensions.join(', ')}`,
-      },
-      { status: 400 }
-    )
-  }
-
-  const bytes = await file.arrayBuffer()
-  const buffer = Buffer.from(bytes)
-
-  let textContent = ''
-  let tiptapContent = ''
-
+  let file: File | null = null
   try {
-    if (ext === '.txt' || ext === '.md') {
-      textContent = buffer.toString('utf-8')
-      // Convert plain text to TipTap paragraphs
-      const paragraphs = textContent
-        .split('\n')
-        .filter((line) => line.trim())
-        .map((line) => ({
-          type: 'paragraph',
-          content: [{ type: 'text', text: line }],
-        }))
+    const formData = await req.formData()
+    const entry = formData.get('file')
+    file = entry instanceof File ? entry : null
+  } catch {
+    return errorResponse('Invalid upload request', 400)
+  }
+  if (!file) return errorResponse('No file provided', 400)
 
-      tiptapContent = JSON.stringify({
-        type: 'doc',
-        content: paragraphs.length > 0 ? paragraphs : [{ type: 'paragraph' }],
-      })
-    } else if (ext === '.docx') {
-      // Dynamically import mammoth to parse docx
-      const mammoth = await import('mammoth')
-      const result = await mammoth.extractRawText({ buffer })
-      textContent = result.value
+  const check = validateUpload(file.name, file.size)
+  if (!check.ok) return errorResponse(check.error, 400)
 
-      const paragraphs = textContent
-        .split('\n')
-        .filter((line) => line.trim())
-        .map((line) => ({
-          type: 'paragraph',
-          content: [{ type: 'text', text: line }],
-        }))
+  const buffer = Buffer.from(await file.arrayBuffer())
 
-      tiptapContent = JSON.stringify({
-        type: 'doc',
-        content: paragraphs.length > 0 ? paragraphs : [{ type: 'paragraph' }],
-      })
-    }
+  let doc
+  try {
+    if (check.value === '.docx') doc = await docxToDoc(buffer)
+    else if (check.value === '.md') doc = markdownToDoc(buffer.toString('utf-8'))
+    else doc = textToDoc(buffer.toString('utf-8'))
   } catch (err) {
     console.error('File parsing error:', err)
-    return NextResponse.json({ error: 'Failed to parse file content' }, { status: 500 })
+    return errorResponse('Could not read that file. Is it a valid .docx?', 422)
   }
 
-  // Save file to disk
-  const uploadsDir = path.join(process.cwd(), 'uploads')
-  await mkdir(uploadsDir, { recursive: true })
-  const filename = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`
-  await writeFile(path.join(uploadsDir, filename), buffer)
+  const baseName = file.name.replace(/\.[^.]+$/, '').trim()
+  const title = validateTitle(baseName.slice(0, 200) || 'Uploaded Document')
 
-  // Create document from file content
-  const title = file.name.replace(/\.[^.]+$/, '') || 'Uploaded Document'
   const document = await prisma.document.create({
     data: {
-      title,
-      content: tiptapContent,
-      ownerId: session.user.id,
+      title: title.ok ? title.value : 'Uploaded Document',
+      content: JSON.stringify(doc),
+      ownerId: userId,
     },
-    include: {
-      owner: { select: { id: true, name: true, email: true } },
-      shares: true,
-    },
+    include: { owner: { select: userSelect }, shares: true },
   })
 
   return NextResponse.json(
-    {
-      document,
-      message: `File "${file.name}" imported successfully as a new document`,
-    },
+    { document, message: `File "${file.name}" imported successfully as a new document` },
     { status: 201 }
   )
 }
