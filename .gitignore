@@ -44,3 +44,4 @@ coverage/
 dev.db
 dev.db-journal
 *.db
+tsconfig.tsbuildinfo
