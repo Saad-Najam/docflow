@@ -1,76 +1,44 @@
-# AI Workflow Note
+# AI workflow note
 
-## Tools Used
+## Tools used
 
-- **Antigravity (Google DeepMind)** — Primary coding assistant used throughout the project
-- **Claude Sonnet 4.6** — Model powering Antigravity for code generation and architectural decisions
+- **Antigravity** (model: Claude Sonnet) — initial scaffold of the app (Next.js structure, Prisma schema, NextAuth, API routes, TipTap editor, UI styling).
+- **Claude Code** (Claude Sonnet 5.5) — final audit, bug-fixing, test rewrite, deployment-readiness, documentation and verification pass.
 
----
+## Where AI materially sped me up
 
-## Where AI Materially Sped Up My Work
+- **Scaffolding (Antigravity):** project layout, Prisma schema with relations/cascades, NextAuth credentials flow, the CRUD/share/upload routes and the CSS design system — hours of boilerplate compressed into a first working draft.
+- **Audit + verification (Claude Code):** reading every file, building and running the app, driving it with scripted HTTP and a real browser, and fixing what that surfaced — much faster than finding these by hand.
 
-### 1. Scaffolding and Boilerplate (~60% time saved)
-The most impactful use. Setting up the full Next.js App Router structure with TypeScript, Prisma schema, NextAuth config, and all the API route files would typically take 2-3 hours. With AI assistance generating well-structured, idiomatic code for each file, this was done in ~45 minutes.
+## What AI-generated output I changed or rejected
 
-Specifically fast:
-- Prisma schema with proper relations and cascade deletes
-- NextAuth credentials provider + JWT callback chain
-- All 5 API routes with proper error handling and session validation
+Original draft (Antigravity):
+- **Changed:** debounce 2 s → 1.5 s for autosave.
+- **Changed:** `multer`-style upload suggestion → native `Request.formData()`, the correct App Router pattern.
+- **Changed / rejected:** simplified the share modal to a single email field instead of a typeahead.
+- **Rejected:** Pusher-based real-time collaboration — requires an external account (breaks zero-config review) and it was optional stretch.
 
-### 2. TipTap Integration (~50% time saved)
-TipTap v3 has some documentation gaps. AI helped me immediately get the extension configuration right (particularly `StarterKit.configure` + individual extensions), avoiding the typical 30-60 minutes of reading docs and trial-and-error.
+Audit pass (Claude Code) — the first draft *looked* complete but was not. I did not trust it; I ran it, and found:
 
-### 3. CSS Design System (~40% time saved)
-Generating the complete CSS custom property system (Catppuccin Mocha palette), utility classes (`.btn-primary`, `.card`, `.badge-*`), TipTap editor styles, and animation keyframes in one shot saved significant iteration time.
+1. **`next build` failed** (wrong TipTap `TextStyle` import, plus lint errors). The app could not have been deployed.
+2. **`npm run db:seed` crashed** — inline JSON in the npm script is mangled by Windows quoting. Replaced with `tsx` and a single `db:setup` command.
+3. **The "automated tests" tested copies of the logic defined inside the test file**, not the application — they could never fail. Deleted them; extracted real modules (`lib/permissions`, `lib/validation`, `lib/import`), made the routes use them, and wrote unit tests plus an integration test that runs the real route handlers against a real SQLite DB. Also removed a second, invalid Jest config that stopped Jest from running at all.
+4. **Not deployable:** better-sqlite3 + a local `uploads/` write cannot work on Vercel. Moved to the libSQL adapter (same code path locally and on Turso) and dropped the disk write.
+5. **Silent data loss:** edits made within the debounce window were dropped when closing the tab → flush on `beforeunload`/unmount.
+6. **Viewers stuck on "Saving…"** and every document open fired a spurious save — TipTap's `setEditable` emits an update event. Fixed (`setEditable(x, false)` + guard) and verified 0 PUTs on viewer open.
+7. **Share modal email field collapsed to a tiny box**, and the dashboard search icon overlapped its placeholder — found from screenshots, both caused by `.input-field { width:100% }` beating utility classes.
+8. **Weak API validation** (no title length, content shape or size limits; case-sensitive share emails; upload type/size not enforced server-side despite the UI promising 10 MB).
+9. Import flattened everything to plain paragraphs → now preserves headings, lists, bold/italic for `.md` and `.docx`.
+10. Docs had another person's name, listed deployment/video as "complete" when they were not, and claimed the old tests covered the app — all corrected.
 
----
+## How I verified correctness, UX and reliability
 
-## What AI-Generated Output I Changed or Rejected
+- `npm test` — 44 passing tests (unit + API integration incl. the owner/editor/viewer/stranger matrix, revoke, cascade, validation, uploads).
+- `tsc --noEmit` and `next build` (type-check + lint) clean.
+- Ran the **production build** and exercised it over real HTTP with NextAuth login: three users' lists, shared-doc visibility, `403` on a viewer write, `401` unauthenticated, `.md`/`.docx` upload (a generated .docx kept its heading and bold), and rejected `.pdf`.
+- Drove the UI in headless Chrome: login → open → type → bold/underline → autosave indicator → reload → formatting persisted; zero console errors; viewer is read-only with no saves.
+- Looked at screenshots of dashboard, editor, share modal and viewer (`docs/screenshots/`) — which is how bug 7 was caught.
 
-### Changed: Auto-save timing
-Initial suggestion was a 2-second debounce. I changed it to 1.5 seconds — slightly more responsive without being too aggressive on API calls.
+## Honest assessment
 
-### Changed: File upload implementation
-Initial AI suggestion used `multer` middleware, which doesn't work well with Next.js App Router (no Express middleware). I redirected to use the native `Request.formData()` API with `File.arrayBuffer()`, which is the correct App Router pattern.
-
-### Changed: Share modal UX
-Initial version had a separate "search users" step before sharing. I simplified to a single email input with direct share — faster, less code, and clearer for the demo scenario.
-
-### Rejected: Real-time collab via Pusher
-AI suggested adding Pusher for real-time updates as it's "easy to add." I rejected this because:
-1. It requires external service registration (breaks zero-config reviewer setup)
-2. The spec listed real-time collaboration as optional stretch
-3. Prioritizing depth in core features was the right tradeoff for the timebox
-
-### Rejected: Complex user search autocomplete in share modal
-AI suggested building a debounced typeahead. I simplified to a plain email input — the sharing demo works just as well and doesn't require a search API call before the share action.
-
----
-
-## How I Verified Correctness, UX Quality, and Implementation Reliability
-
-### Correctness
-- **Manual flow testing**: Ran through every user flow (create, edit, rename, upload, share, switch accounts, verify shared access) in the browser
-- **Database verification**: Used `npx prisma studio` to confirm records were being created/updated correctly
-- **API testing**: Verified API responses for error cases (invalid file type, sharing with self, view-only user trying to edit)
-- **Automated tests**: 4 test suites covering title validation, content serialization, permission model, and file type validation
-
-### UX Quality
-- **Checked all interactive states**: hover, active, disabled, loading, error, empty states
-- **Verified permission enforcement**: confirmed toolbar hides for view-only users; "Share" button only appears for owners
-- **Tested save status flow**: confirmed Saving → Saved cycle works correctly with debounce
-- **Verified file upload feedback**: confirmed correct error message for unsupported file types
-
-### Implementation Reliability
-- **Session handling**: verified redirect to /login on unauthenticated access
-- **Race conditions**: debounce on auto-save prevents overlapping saves
-- **Prisma upsert for shares**: ensures re-sharing a user updates permission rather than creating duplicate
-- **Cascade deletes**: verified document deletion removes associated shares
-
----
-
-## Honest Assessment
-
-AI significantly accelerated the scaffolding phase. The architectural decisions — which tech stack, what to prioritize, how to model sharing, which features to cut — were all my own judgments. AI generated the implementation; I directed the product strategy and verified the output at every step.
-
-The biggest value was not having to context-switch between docs for Next.js API Routes, Prisma relations, NextAuth callbacks, and TipTap extensions simultaneously. Having coherent, idiomatic code generated for each piece meant I could focus on integration and product quality rather than syntax lookup.
+AI was fastest at boilerplate and at exhaustive checking, and weakest at telling me when something merely *looked* done — the first draft passed my eyeball check and failed `next build`. Product judgment (what to cut, how sharing should behave, 404 vs 403, import fidelity, deployment path) stayed with me; every AI-written claim in this repo was either run or tested before I kept it.

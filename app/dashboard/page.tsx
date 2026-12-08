@@ -231,7 +231,8 @@ export default function DashboardPage() {
             placeholder="Search documents..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="input-field pl-9"
+            className="input-field"
+            style={{ paddingLeft: '2.5rem' }}
           />
         </div>
 

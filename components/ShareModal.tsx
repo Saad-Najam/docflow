@@ -123,14 +123,16 @@ export function ShareModal({ documentId, documentTitle, shares, onClose, onUpdat
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="colleague@company.com"
-              className="input-field flex-1"
+              className="input-field"
+              style={{ flex: '1 1 0%', width: 'auto', minWidth: 0 }}
               required
             />
             <select
               id="share-permission-select"
               value={permission}
               onChange={(e) => setPermission(e.target.value as 'view' | 'edit')}
-              className="input-field w-28"
+              className="input-field"
+              style={{ flex: 'none', width: '7.5rem' }}
             >
               <option value="view">Can view</option>
               <option value="edit">Can edit</option>

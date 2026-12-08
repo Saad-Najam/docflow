@@ -1,97 +1,58 @@
 # SUBMISSION.md
 
-## Candidate
-**Name**: Wasif Shahzad  
-**Email**: wasif_shahzad_1@outlook.com  
-**Assignment**: Ajaia LLC — AI-Native Full Stack Developer Assignment
+**Candidate:** Syed Saad Najam  
+**Assignment:** Ajaia LLC — AI-Native Full Stack Developer Assignment
 
----
+## What is included
 
-## What's Included
+| Deliverable | Location | Status |
+|---|---|---|
+| Source code | this repository | ✅ |
+| Setup / run instructions | [README.md](README.md) | ✅ |
+| Architecture note | [ARCHITECTURE.md](ARCHITECTURE.md) | ✅ |
+| AI workflow note | [AI_WORKFLOW.md](AI_WORKFLOW.md) | ✅ |
+| Automated tests | [`__tests__/`](__tests__) — 4 files, 44 tests (`npm test`) | ✅ |
+| Screenshots | [`docs/screenshots/`](docs/screenshots) | ✅ |
+| This manifest | SUBMISSION.md | ✅ |
+| Live product URL | see below | ⏳ pending — fill in after deploying (steps in README → *Deploy*) |
+| Walkthrough video URL | `WALKTHROUGH.txt` + below | ⏳ pending — record and paste link |
 
-| Item | File/Location | Status |
-|------|---------------|--------|
-| Source code | `/` (entire repository) | ✅ Complete |
-| Setup instructions | `README.md` | ✅ Complete |
-| Architecture note | `ARCHITECTURE.md` | ✅ Complete |
-| AI workflow note | `AI_WORKFLOW.md` | ✅ Complete |
-| Submission manifest | `SUBMISSION.md` | ✅ This file |
-| Live deployment | *(see link below)* | ✅ Complete |
-| Walkthrough video | *(see link below)* | ✅ Complete |
-| Automated tests | `__tests__/documents.test.ts` | ✅ Complete |
+## Live deployment
 
----
+**URL:** _TODO — paste Vercel URL_
 
-## Live Deployment
+Deployed on Vercel with a hosted Turso (libSQL) database so data persists. If the URL is unavailable, the app runs locally in four commands (README → *Run locally*).
 
-**URL**: *(paste your Vercel URL here after deployment)*
+## Test accounts (password for all: `ajaia123`)
 
-### Test Credentials
-All accounts use password: **`ajaia123`**
+| Account | Email | Purpose |
+|---|---|---|
+| Alice Johnson | alice@ajaia.com | owns "Q3 Product Roadmap" and "Engineering Standards"; shares the roadmap |
+| Bob Smith | bob@ajaia.com | **can edit** the roadmap (appears under *Shared with me*); owns "Meeting Notes - July" |
+| Carol Davis | carol@ajaia.com | **can view** the roadmap (read-only) |
 
-| Account | Email |
-|---------|-------|
-| Alice Johnson (document owner) | alice@ajaia.com |
-| Bob Smith (editor on shared doc) | bob@ajaia.com |
-| Carol Davis (viewer on shared doc) | carol@ajaia.com |
+Suggested 2-minute review path: sign in as Alice → open the roadmap, bold/underline/heading some text → rename it → **Upload File** (a `.md` or `.docx`) → **Share** with a level → sign in as Bob (edit) and Carol (read-only).
 
----
+## What works end to end
 
-## Walkthrough Video
+- Create, rename, edit (bold, italic, underline, strike, H1–H3, bullet/numbered lists, alignment, quote, code, colour), autosave, reopen — formatting persisted as structured JSON.
+- Upload `.txt` / `.md` / `.docx` → new editable document, structure preserved; unsupported types and >10 MB rejected (stated in the UI and README).
+- Sharing: owner, grant view/edit by email, change level, revoke; *My documents* vs *Shared with me* with badges; server-enforced permissions (viewer write → 403, non-member → 404).
+- Persistence in SQLite (local) / Turso (deployed).
+- Validation + error handling with user-visible messages; 44 automated tests; type-check, lint and production build all pass.
 
-**URL**: *(paste your video link here)*
+## What is incomplete / deprioritized
 
----
+| Item | Status | Why |
+|---|---|---|
+| Real-time co-editing / presence | not built | optional stretch; saves are whole-document last-write-wins if two people edit simultaneously |
+| User registration, password reset | not built | seeded accounts are enough to demonstrate sharing |
+| Export (PDF/Markdown), comments, version history | not built | optional stretch |
+| Hosted deployment + walkthrough video | **pending** (links above) | require the candidate's own accounts / recording |
 
-## What Is Working
+## Next 2–4 hours
 
-- ✅ User authentication with seeded accounts
-- ✅ Document creation, renaming (inline title edit), and deletion
-- ✅ Full rich-text editing: Bold, Italic, Underline, Strikethrough, H1/H2/H3, Bullet lists, Ordered lists, Text alignment (left/center/right), Blockquote, Inline code, Text color, Clear formatting, Undo/Redo
-- ✅ Auto-save with 1.5s debounce + visible save status indicator
-- ✅ File upload: `.txt`, `.md`, `.docx` → converted to editable document (drag & drop supported)
-- ✅ Document sharing: share by email, choose view/edit permission, revoke access
-- ✅ Dashboard with "My Documents" and "Shared with me" tabs
-- ✅ Owned vs. shared distinction with badges
-- ✅ View-only mode: toolbar hidden, title not editable for view-only users
-- ✅ Full persistence via SQLite + Prisma (survives page refresh)
-- ✅ Automated test suite (4 test groups, 20+ assertions)
-- ✅ Zero external service dependencies for local setup
-
----
-
-## What Is Incomplete / Intentionally Deprioritized
-
-| Feature | Status | Reason |
-|---------|--------|--------|
-| Real-time collaboration | ❌ Skipped | Optional stretch; would require WebSockets + external service |
-| User registration | ❌ Skipped | Seeded accounts serve evaluation needs better within timebox |
-| PDF/Markdown export | ❌ Skipped | Optional stretch; prioritized core features |
-| Comment threads | ❌ Skipped | Optional stretch |
-| Document version history | ❌ Skipped | Optional stretch |
-| Full-text document search | ❌ Skipped | Dashboard search covers title/owner; content search is next |
-
----
-
-## What I Would Build Next (2-4 More Hours)
-
-1. **Real-time presence** — Y.js + TipTap Collaboration extension (CRDT-based, works without a server)
-2. **Version history** — Snapshot content on every save; diff view between versions  
-3. **Document comments** — TipTap extension + comment API route
-4. **User registration** — bcrypt sign-up form, remove hard-coded seed requirement
-5. **Export to Markdown** — TipTap's `generateHTML` + `turndown` library for MD conversion
-
----
-
-## Local Setup (Abbreviated)
-
-```bash
-git clone <repo-url>
-cd ajaia-docs
-npm install
-cp .env.example .env
-npx prisma migrate dev --name init
-npx prisma db seed
-npm run dev
-# → http://localhost:3000
-```
+1. Version history (snapshot on save, restore).
+2. Yjs real-time collaboration with presence.
+3. Markdown/PDF export.
+4. Registration and invite-by-email.

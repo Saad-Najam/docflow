@@ -1,83 +1,65 @@
-# Architecture Note
+# Architecture note
 
-## What I Built and Why
+## Goal and scope
 
-### The Problem
-Build a lightweight collaborative document editor within a tight timebox, demonstrating full-stack capability across editing, file handling, sharing, and persistence — while showing clear product judgment.
+Ship the strongest *working* slice of a Google-Docs-style editor in the timebox: create/rename/edit/save documents, file import, simple sharing, persistence, deployable. I optimised for **correct access control and a trustworthy editing/saving loop** over breadth, and cut real-time co-editing, registration and export deliberately.
 
----
+## Stack and why
 
-## Technology Decisions
+| Choice | Why | Tradeoff |
+|---|---|---|
+| **Next.js 14 App Router, one repo** | UI and API routes share types and one deploy; least setup for reviewers. | Frontend/API scale together — fine at this scope. |
+| **TipTap (ProseMirror)** | Mature rich-text engine; documents are stored as structured JSON, so formatting is preserved exactly and is easy to validate, diff and version later. | Stored JSON needs validation on write (done). |
+| **Prisma + SQLite via the libSQL adapter** | Zero-setup locally (`file:./dev.db`); the *same code path* talks to hosted Turso in production, so Vercel deployment needs no code change. Replaced an earlier better-sqlite3 setup that could not run on Vercel's read-only serverless filesystem. | SQLite single-writer; fine here. A Postgres move is a schema-provider + adapter change. |
+| **NextAuth credentials + JWT sessions** | Lets reviewers sign in as three seeded users immediately and see the sharing flow end-to-end, with no external provider. | No registration/password reset (intentional). |
 
-### Next.js 14 (App Router) — Full Stack in One Repo
-**Decision**: Use Next.js as a unified full-stack framework rather than a separate Node/Express backend.
-
-**Rationale**: For a timebox assignment, a monorepo approach drastically reduces setup overhead. API Routes live alongside pages, share types, and use the same Prisma client instance. This is exactly the pragmatic tradeoff a senior engineer makes when speed-to-working matters.
-
-**Tradeoff**: Not horizontally scalable independently (API and frontend scale together). Acceptable for this scope; solvable with separate deployment targets if needed.
-
----
-
-### SQLite via Prisma — Zero-Config Persistence
-**Decision**: SQLite with Prisma ORM rather than Postgres, Supabase, or a cloud DB.
-
-**Rationale**: SQLite requires zero external service setup — reviewers clone, run two commands, and have a working database. This removes all friction from the evaluation path. Prisma abstracts the DB dialect, so migrating to Postgres for production is a 2-line change in `schema.prisma`.
-
-**Tradeoff**: SQLite doesn't support concurrent writes well and doesn't work on serverless platforms with ephemeral filesystems. For Vercel, the README explicitly documents switching to Vercel Postgres.
-
----
-
-### TipTap (ProseMirror-based) — Rich Text Editor
-**Decision**: TipTap over alternatives like Quill, Slate, or Draft.js.
-
-**Rationale**: TipTap is the best-in-class open source ProseMirror wrapper in 2024. It's framework-agnostic, actively maintained, has first-class TypeScript support, and extension system that made adding features (Underline, TextAlign, Color, Placeholder) trivial. Content is stored as ProseMirror JSON — a stable, structured format that's easy to diff, version, and serialize.
-
-**Tradeoff**: TipTap v3 (installed) has some API changes from v2. Worth verifying extension compatibility on install.
-
----
-
-### NextAuth.js — Authentication
-**Decision**: Credentials provider with JWT sessions, seeded accounts rather than email/OAuth.
-
-**Rationale**: Email-based OAuth requires external service configuration that blocks reviewer setup. Seeded credentials accounts (alice, bob, carol) allow immediate demonstration of the multi-user sharing flow — which is the core of what the assignment wants to see.
-
-**Tradeoff**: No real user registration. This is intentional scope reduction. Adding registration is 30 minutes of work but adds zero demonstration value for this assignment.
-
----
-
-## Schema Design
+## Data model
 
 ```
 User ──< Document (owner)
-User ──< DocumentShare >── Document
+User ──< DocumentShare >── Document      unique(documentId, userId), permission = 'view' | 'edit'
 ```
 
-**DocumentShare** is a join table with a `permission` column (`view` | `edit`). This is the simplest model that:
-- Supports the owner/shared distinction required by the spec
-- Allows per-user permission granularity
-- Uses a compound unique constraint (`documentId + userId`) to prevent duplicate shares and enable upsert for permission updates
+One join table gives: a single owner per document, per-user access levels, idempotent re-sharing (upsert changes the level), and cascade deletion of shares with the document.
 
----
+## Access control
 
-## What I Prioritized
+All rules live in `lib/permissions.ts` (`resolvePermission`, `canEdit`, `canDelete`, `canShare`) and are applied server-side by every route through `lib/api.ts#getDocumentWithAccess`:
 
-1. **Core editing experience** — TipTap with a full toolbar. The editor is the product's heart.
-2. **Sharing model** — Demonstrated with seeded data and UI that shows owned vs. shared distinctly.
-3. **File import** — Converts `.txt`, `.md`, `.docx` into editable documents (not just attachments).
-4. **Auto-save** — Debounced 1.5s saves with visible status indicator; users never lose work.
-5. **Zero-setup persistence** — SQLite means reviewers can validate everything locally immediately.
+- A user with **no** access gets **404**, identical to a non-existent id (document ids can't be probed).
+- A viewer attempting a write gets **403**; only the owner can share/revoke/delete.
+- The UI mirrors this (read-only editor and no toolbar for viewers, Share button for owners) but the UI is never the enforcement point.
+- Unknown permission strings degrade to `view`, never `edit`.
 
-## What I Deprioritized
+## Validation and error handling
 
-- **Real-time collaboration** — Would require WebSockets (Socket.io or Liveblocks). The spec listed this as an optional stretch; skipped to preserve depth in core features.
-- **User registration** — Seeded accounts serve the assignment's evaluation needs better.
-- **PDF export** — Optional stretch; skipped in favor of making sharing and editing rock-solid.
-- **Full-text search** — SQLite `LIKE` would handle simple cases; Postgres full-text search for production. Out of scope.
+`lib/validation.ts` (pure, unit-tested) validates title (non-empty, ≤200), content (must be a JSON string of `type: "doc"`, ≤2 MB), share permission, email (trimmed + lower-cased) and uploads (extension allow-list, non-empty, ≤10 MB). Routes return structured `{ error }` JSON with accurate status codes (400/401/403/404/422); the UI surfaces these as toasts. Because validation and permission logic are shared modules, the tests exercise the same code the routes run — they are not re-implementations.
 
-## What I Would Build Next (2-4 hours)
+## File import
 
-1. **Real-time presence indicators** — TipTap + Y.js + PartyKit (easy CRDT-based collab)
-2. **Document version history** — Store `content` snapshots on every save with timestamp
-3. **Comment threads** — TipTap has a Collaboration Comments extension
-4. **User registration** — bcrypt + email validation, remove seeded accounts for production
-5. **Role-based permissions** — Admin / Editor / Viewer roles at organization level
+`.txt` → paragraphs; `.md` → headings, bullet/numbered lists, blockquotes, bold/italic/code (small purpose-built converter, `lib/import.ts`); `.docx` → mammoth HTML → TipTap JSON through the **same extension set as the editor** (`lib/editorExtensions.ts`), so imported content can only contain nodes the editor can represent. Import creates a new editable document owned by the uploader. The original binary is not stored (nothing needs it, and serverless filesystems are read-only).
+
+## Saving
+
+Edits are debounced (1.5 s) and sent as whole-document `PUT`s. A save is only marked "Saved" if no newer edit happened while it was in flight; pending edits are flushed on tab close/navigation (`keepalive` fetch). Viewers never emit saves. Known limit: whole-document **last-write-wins** if two people edit the same document at once.
+
+## What I prioritized
+
+1. Server-enforced sharing semantics and tests for them (owner/edit/view/stranger, revoke, cascade).
+2. A reliable edit → autosave → reopen loop with structure preserved.
+3. Import that keeps structure instead of flattening to text.
+4. A deployment path that actually persists data for reviewers at zero cost.
+
+## What I deprioritized (and why)
+
+- **Real-time collaboration / presence** — needs CRDT + a websocket host; would have come at the expense of the items above. First thing I'd add (Yjs + TipTap Collaboration).
+- **Registration, password reset, org-level roles** — seeded users are enough to demonstrate sharing.
+- **Export, comments, version history** — optional stretch; version history is the easiest next step (snapshot on save).
+- **Rate limiting, audit log, virus scanning of uploads** — out of scope for a take-home; noted as production gaps.
+
+## Next 2–4 hours
+
+1. Version history (snapshot on save + restore) — low risk, high value.
+2. Yjs-based co-editing with presence and remote cursors.
+3. Markdown/PDF export.
+4. Registration + invitation-by-email for users who don't yet exist.

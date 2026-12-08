@@ -33,6 +33,7 @@ export function TipTapEditor({ content, editable, onUpdate, onStatusChange }: Ti
     content: parseContent(content),
     editable,
     onUpdate: ({ editor }) => {
+      if (!editor.isEditable) return // viewers never trigger saves
       onStatusChange('saving')
       const json = JSON.stringify(editor.getJSON())
       onUpdate(json)
@@ -48,7 +49,7 @@ export function TipTapEditor({ content, editable, onUpdate, onStatusChange }: Ti
   // Update editable state when permission changes
   useEffect(() => {
     if (editor) {
-      editor.setEditable(editable)
+      editor.setEditable(editable, false) // false: don't emit an update (would trigger a save)
     }
   }, [editor, editable])
 
